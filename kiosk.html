@@ -409,8 +409,80 @@
 <div id="versionTag" style="position:fixed;bottom:6px;right:10px;font-size:10px;color:var(--text-dim);opacity:.55;z-index:999;pointer-events:none;"></div>
 
 <script>
-  var APP_VERSION = 'v4.5';
+  var APP_VERSION = 'v4.6';
   document.getElementById('versionTag').textContent = APP_VERSION;
+</script>
+<script>
+  // ============================================================
+  // NHẬT KÝ THAO TÁC (Logan 21/12/2026, ca Kiên 17/12: "đã chấm, app báo thành công" mà máy chủ không nhận gì).
+  // Ghi từng bước trên máy: mở app, kiểm tra mạng, chọn tên, bấm, chụp, gửi, máy chủ trả lời gì, mất bao lâu.
+  // Giữ trên máy 7 ngày, tự gửi về tab CC_ThaoTac (kèm giờ máy chủ nhận) cùng nhịp hàng đợi chấm công.
+  // Không lưu ảnh. Không hiện gì trên giao diện. Chỉ là bằng chứng phụ: giờ máy chủ nhận và biên nhận bot mới là căn cứ chính.
+  // ============================================================
+  var TT_KEY = 'fbo_s_v1', TT_MAY_KEY = 'fbo_m_v1', TT_SO_KEY = 'fbo_n_v1';
+  var TT_GIU_MS = 7 * 24 * 3600 * 1000, TT_TOI_DA = 400, TT_MOI_LAN = 60;
+  var ttBoNho = [];
+  var ttMay = (function () {
+    try {
+      var m = localStorage.getItem(TT_MAY_KEY);
+      if (!m) { m = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); localStorage.setItem(TT_MAY_KEY, m); }
+      return m;
+    } catch (e) { return 'khong-luu-duoc'; }
+  })();
+  var ttPhien = Math.random().toString(36).slice(2, 8);   // mỗi lần mở app 1 phiên
+  function ttDoc() { try { var r = localStorage.getItem(TT_KEY); if (r !== null) return JSON.parse(r) || []; } catch (e) {} return ttBoNho; }
+  function ttLuu(ds) { ttBoNho = ds; try { localStorage.setItem(TT_KEY, JSON.stringify(ds)); } catch (e) {} }
+  function ttSoTiep() {
+    var n = 0;
+    try { n = Number(localStorage.getItem(TT_SO_KEY) || 0) + 1; localStorage.setItem(TT_SO_KEY, String(n)); } catch (e) { n = Date.now(); }
+    return n;
+  }
+  // ten: người đang chọn trên màn chấm công (hoặc ở các mục khác) lúc xảy ra sự kiện
+  function ttGhi(suKien, chiTiet, tenRieng) {
+    try {
+      var ten = tenRieng || (typeof ccTenDangChon !== 'undefined' && ccTenDangChon) || (typeof nguoiDaChon !== 'undefined' && nguoiDaChon) || '';
+      var now = Date.now();
+      var ds = ttDoc().filter(function (x) { return !x.g || now - x.t < TT_GIU_MS; });
+      ds.push({ n: ttSoTiep(), t: now, p: ttPhien, ten: ten, e: String(suKien).slice(0, 40), d: String(chiTiet || '').slice(0, 300),
+        o: navigator.onLine === false ? 0 : 1 });
+      if (ds.length > TT_TOI_DA) {   // đầy: bỏ dòng đã gửi cũ nhất trước, rồi mới tới dòng chưa gửi
+        var daGui = ds.filter(function (x) { return x.g; }).length, bo = ds.length - TT_TOI_DA;
+        ds = ds.filter(function (x) { if (bo > 0 && x.g && daGui-- > 0) { bo--; return false; } return true; });
+        if (ds.length > TT_TOI_DA) ds = ds.slice(-TT_TOI_DA);
+      }
+      ttLuu(ds);
+    } catch (e) {}
+  }
+  var ttDangGui = false;
+  // → true nếu không còn dòng chờ gửi
+  async function ttGuiVe() {
+    if (ttDangGui || typeof CC_WEBAPP_URL === 'undefined') return false;
+    var cho = ttDoc().filter(function (x) { return !x.g; }).slice(0, TT_MOI_LAN);
+    if (!cho.length) return true;
+    ttDangGui = true;
+    try {
+      var ctrl = window.AbortController ? new AbortController() : null;
+      var hen = setTimeout(function () { if (ctrl) ctrl.abort(); }, 30000);
+      var opts = { method: 'POST', keepalive: true, body: JSON.stringify({ loaiYeuCau: 'thaoTac', may: ttMay, phienBan: APP_VERSION,
+        thietBi: navigator.userAgent.slice(0, 160), tgGui: Date.now(), ds: cho }) };
+      if (ctrl) opts.signal = ctrl.signal;
+      var out = await fetch(CC_WEBAPP_URL, opts).then(function (r) { return r.json(); });
+      clearTimeout(hen);
+      if (!out || !out.ok) return false;
+      var daNhan = {};
+      cho.forEach(function (x) { daNhan[x.n] = 1; });
+      ttLuu(ttDoc().map(function (x) { if (daNhan[x.n]) x.g = 1; return x; }));
+      return ttDoc().filter(function (x) { return !x.g; }).length === 0;
+    } catch (e) {
+      return false;
+    } finally { ttDangGui = false; }
+  }
+  window.addEventListener('error', function (ev) { ttGhi('lỗi JS', (ev.message || '') + ' @' + (ev.lineno || '')); });
+  window.addEventListener('unhandledrejection', function (ev) { ttGhi('lỗi JS', String(ev.reason && ev.reason.message || ev.reason || '').slice(0, 200)); });
+  window.addEventListener('online', function () { ttGhi('máy báo có mạng'); });
+  window.addEventListener('offline', function () { ttGhi('máy báo mất mạng'); });
+  document.addEventListener('visibilitychange', function () { ttGhi(document.hidden ? 'ẩn app' : 'mở lại app'); if (document.hidden) ttGuiVe(); });
+  ttGhi('mở app', APP_VERSION + ' · ' + navigator.userAgent.slice(0, 120));
 </script>
 <script>
   // ĐIỀN GIÁ TRỊ NÀY TRƯỚC KHI DÙNG THẬT:
@@ -504,6 +576,7 @@
     document.getElementById('pageTitle').textContent = { chamcong: 'Chấm công', nghi: 'Nghỉ phép', chi: 'Chi tiêu', gopy: 'Góp ý / báo lỗi' }[tab];
     document.getElementById('backBtn').classList.add('show');
     document.getElementById('mainHeader').classList.add('in-feature');
+    ttGhi('mở mục', tab);
     if (tab === 'chamcong') { ccMoCamera(); ccTaiDanhSach(); kiemTraMang(); }
     else { ccDungCamera(); }
   }
@@ -678,8 +751,10 @@
       ccStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
       document.getElementById('cc-video').srcObject = ccStream;
       document.getElementById('cc-cam-error').style.display = 'none';
+      ttGhi('camera bật');
     } catch (err) {
       document.getElementById('cc-cam-error').style.display = 'flex';
+      ttGhi('camera lỗi', (err && (err.name + ': ' + err.message)) || '');
     }
   }
   function ccDungCamera() {
@@ -694,6 +769,7 @@
       ccDanhSachTen = data.names || [];
       ccRenderDanhSach();
     } catch (err) {
+      ttGhi('tải danh sách tên lỗi', err && err.message);
       list.innerHTML = '<div class="load-msg">Không tải được danh sách (mất mạng hoặc lỗi kết nối). Đang thử lại…</div>';
       setTimeout(ccTaiDanhSach, 5000);
     }
@@ -723,6 +799,7 @@
   }
   function ccChonTen(ten) {
     ccTenDangChon = ten;
+    ttGhi('chọn tên', ten);
     ccRenderDanhSach();
     ccCapNhatNutAction();
   }
@@ -734,14 +811,39 @@
 
   // Dấu vết lần bấm KHÔNG thành lượt chấm công (bị chặn trên máy, huỷ ở màn xác nhận…) → ghi CC_NhatKy
   // để tra các ca "đã chấm mà không nhận" (Kiên 27/10/2026: không có lượt ra, server không nhận được gì).
+  // Gửi không được (đúng lúc mất mạng) → giữ trên máy, gửi lại cùng hàng đợi chấm công (v4.6). Trước đây dấu vết
+  // gửi lỗi là mất luôn, nên CC_NhatKy không có dòng nào cho các ca "app lỗi mạng" (rà soát 20/11/2026).
+  var DAU_VET_KEY = 'fbo_dauVetCho_v1';
   function guiDauVet(loai, suKien) {
     var item = { ten: ccTenDangChon || '', loai: loai || '', tgMay: Date.now() };
     ghiNhatKyMay(item, suKien);
+    ttGhi('không thành lượt', item.loai + ' · ' + suKien + ' · mạng ' + ccMang.trangThai + (ccMang.loi ? ' (' + ccMang.loi + ')' : ''));
+    var dv = { loaiYeuCau: 'dauVet', ten: item.ten, loai: item.loai, tgMay: item.tgMay, ip: ccMang.ip || '', phienBan: APP_VERSION,
+      suKien: suKien + ' · mạng: ' + ccMang.trangThai + (ccMang.loi ? ' (' + ccMang.loi + ')' : '') };
+    guiMotDauVet(dv).then(function (ok) { if (!ok) luuDauVetCho(dv); });
+  }
+  function guiMotDauVet(dv) {
+    return fetchCoHan(CC_WEBAPP_URL, { method: 'POST', keepalive: true, body: JSON.stringify(dv) }, 20000)
+      .then(function (r) { return !!(r && r.ok); }, function () { return false; });
+  }
+  function docDauVetCho() { try { return JSON.parse(localStorage.getItem(DAU_VET_KEY) || '[]'); } catch (e) { return []; } }
+  function luuDauVetCho(dv) {
     try {
-      fetch(CC_WEBAPP_URL, { method: 'POST', keepalive: true, body: JSON.stringify({ loaiYeuCau: 'dauVet',
-        ten: item.ten, loai: item.loai, tgMay: item.tgMay, ip: ccMang.ip || '', phienBan: APP_VERSION,
-        suKien: suKien + ' · mạng: ' + ccMang.trangThai }) }).catch(function () {});
+      var ds = docDauVetCho();
+      ds.push(dv);
+      localStorage.setItem(DAU_VET_KEY, JSON.stringify(ds.slice(-30)));
     } catch (e) {}
+  }
+  async function guiDauVetCho() {
+    var ds = docDauVetCho();
+    if (!ds.length) return;
+    var conLai = [];
+    for (var i = 0; i < ds.length; i++) {
+      if (conLai.length || !(await guiMotDauVet(Object.assign({}, ds[i], { suKien: ds[i].suKien + ' · gửi lại sau' })))) conLai.push(ds[i]);
+    }
+    // dấu vết mới phát sinh trong lúc gửi lại được giữ nguyên
+    var moi = docDauVetCho().slice(ds.length);
+    try { localStorage.setItem(DAU_VET_KEY, JSON.stringify(conLai.concat(moi).slice(-30))); } catch (e) {}
   }
 
   function ccThucHienCheck(loai) {
@@ -761,6 +863,7 @@
     }
     ccLoaiDangChup = loai;
     ccTgBam = Date.now();
+    ttGhi('bấm', loai + ' · mạng ' + ccMang.trangThai + ' · IP ' + (ccMang.ip || '?'));
     ccIpLucBam = ccMang.ip;   // thông tin mạng của máy tại thời điểm bấm
     kiemTraMang();
     var size = 260;
@@ -864,23 +967,28 @@
 
   // → {loai:'ok', data} | {loai:'loi', error} | {loai:'mang'}
   async function guiCham(item) {
+    var t0 = Date.now();
     try {
       var data = await fetchCoHan(CC_WEBAPP_URL, { method: 'POST', body: JSON.stringify({
         ten: item.ten, loai: item.loai, anh: item.anh, ip: item.ip, tgMay: item.tgMay, maLuot: item.ma,
         phienBan: APP_VERSION }) }, 60000);
       if (data.ok) {
         ghiNhatKyMay(item, 'đã ghi ' + (data.luot || ''));
+        ttGhi('máy chủ đã ghi', item.loai + ' · ' + (data.luot || '') + ' ' + (data.gio || '') + ' · mã ' + item.ma + ' · ' + (Date.now() - t0) + 'ms' + (data.daGhiTruoc ? ' · đã ghi trước đó' : ''), item.ten);
         item.ketQua = data; item.buoc = 'bienNhan'; item.soLanThu = 0;   // giữ ảnh tới khi bot lưu bản gốc lên Drive
         capNhatMuc(item);
         return { loai: 'ok', data: data };
       }
       if (data.tamThoi) throw new Error(data.error || 'tạm thời');
       ghiNhatKyMay(item, 'bị từ chối: ' + (data.error || ''));
+      ttGhi('máy chủ từ chối', item.loai + ' · mã ' + item.ma + ' · ' + (data.error || ''), item.ten);
       xoaMuc(item.ma);
       return { loai: 'loi', error: data.error || 'Lỗi không xác định' };
     } catch (err) {
       // Lỗi mạng: giữ lượt trên máy tới khi server trả lời (server tự từ chối lượt quá hạn chốt tháng)
       item.soLanThu = (item.soLanThu || 0) + 1;
+      if (item.soLanThu <= 3 || item.soLanThu % 20 === 0) ttGhi('gửi lỗi', item.loai + ' · mã ' + item.ma + ' · lần ' + item.soLanThu + ' · ' + (Date.now() - t0) + 'ms · ' +
+        String(err && (err.name === 'AbortError' ? 'quá giờ chờ' : err.message) || err).slice(0, 100), item.ten);
       if (item.soLanThu === 1) ghiNhatKyMay(item, 'lỗi mạng, giữ trên máy (' + (err && err.message || '') + ')');
       capNhatMuc(item);
       return { loai: 'mang' };
@@ -893,6 +1001,7 @@
       var data = await fetchCoHan(CONFIG.WEBAPP_URL, { method: 'POST', body: JSON.stringify({
         loaiYeuCau: 'bienNhan', ten: item.ten, ngay: item.ketQua.ngay, luot: item.ketQua.luot,
         maLuot: item.ma, anh: item.anh || '' }) }, 30000);
+      ttGhi('biên nhận bot', 'mã ' + item.ma + ' · ' + (data && data.daGui ? 'đã nhắn Telegram' : 'chưa nhắn: ' + ((data && data.error) || (data && data.coTelegram === false ? 'chưa /start bot' : '?'))), item.ten);
       xoaMuc(item.ma);
       return data;
     } catch (err) {
@@ -910,6 +1019,7 @@
 
   // ---------- Màn kết quả ----------
   function hienKetQua(o) {
+    if (o.icon !== '⏳') ttGhi('màn kết quả', o.icon + ' ' + String(o.luot || '').replace(/<[^>]+>/g, ' ') + ' · ' + (o.status || ''));
     ccChuyenManHinh('cc-screen-result');
     document.getElementById('cc-result-icon').textContent = o.icon;
     document.getElementById('cc-result-name').textContent = o.ten || '';
@@ -953,6 +1063,7 @@
       tgMay: tgMay, buoc: 'cham', soLanThu: 0 };
     luuHangDoi(docHangDoi().concat([item]));
     ghiNhatKyMay(item, 'đã lưu trên máy');
+    ttGhi('xác nhận gửi', item.loai + ' · bấm ' + hhmm(item.tgMay) + ' · mã ' + item.ma, item.ten);
     ccAnhVuaChup = null;   // ảnh đã nằm trong lượt; để ccHuyVeMain không ghi nhầm dấu vết "bấm Huỷ"
     maDangHienThi = item.ma;
     await chayMotLuot(item);
@@ -1003,7 +1114,7 @@
   // Sai mạng → khoá nút CHECK IN/OUT và nói rõ cần chuyển Wifi. Mất mạng nhưng vừa kiểm tra đúng Wifi
   // trong 10 phút → vẫn cho chấm (lưu trên máy, gửi nền). Kiểm tra lại mỗi 20 giây và khi mạng đổi.
   var MANG_KEY = 'fbo_mangGanNhat_v1';
-  var ccMang = { trangThai: 'dang', ip: null, batBuoc: null, hopLeLuc: 0 };
+  var ccMang = { trangThai: 'dang', ip: null, batBuoc: null, hopLeLuc: 0, loi: '' };
   var ccIpLucBam = null;
   var dangKiemTraMang = false;
   try { var mc = JSON.parse(localStorage.getItem(MANG_KEY) || 'null'); if (mc) { ccMang.ip = mc.ip; ccMang.batBuoc = mc.batBuoc; ccMang.hopLeLuc = mc.hopLeLuc || 0; } } catch (e) {}
@@ -1032,10 +1143,14 @@
     if (dangKiemTraMang) return;
     dangKiemTraMang = true;
     if (hienDang) { ccMang.trangThai = 'dang'; hienMang(); }
+    var buoc = 'máy báo offline';
     try {
       if (navigator.onLine === false) throw new Error('offline');
-      var ip = (await fetchCoHan('https://api.ipify.org?format=json', {}, 6000)).ip;
+      buoc = 'lấy IP';
+      var ip = await layIPMay();
+      buoc = 'hỏi máy chủ chấm công';
       var kq = await fetchCoHan(CC_WEBAPP_URL + '?api=mang&ip=' + encodeURIComponent(ip || ''), {}, 12000);
+      ccMang.loi = '';
       ccMang.ip = ip;
       ccMang.batBuoc = !!kq.batBuocWifi;
       ccMang.trangThai = kq.hopLe === false ? 'sai' : 'ok';
@@ -1043,10 +1158,28 @@
       try { localStorage.setItem(MANG_KEY, JSON.stringify({ ip: ccMang.ip, batBuoc: ccMang.batBuoc, hopLeLuc: ccMang.hopLeLuc })); } catch (e) {}
     } catch (err) {
       ccMang.trangThai = 'mat';
+      ccMang.loi = 'lỗi ở bước ' + buoc + ': ' + String(err && (err.name === 'AbortError' ? 'quá giờ chờ' : err.message) || err).slice(0, 80);
     } finally {
       dangKiemTraMang = false;
+      var vetMang = ccMang.trangThai + '|' + (ccMang.ip || '') + '|' + (ccMang.loi || '');
+      if (vetMang !== kiemTraMang.cu) { kiemTraMang.cu = vetMang; ttGhi('mạng', ccMang.trangThai + ' · IP ' + (ccMang.ip || '?') + (ccMang.loi ? ' · ' + ccMang.loi : '')); }
       hienMang();
     }
+  }
+  // IP công khai của máy: ipify, lỗi thì thử icanhazip (v4.6) để một dịch vụ ngoài trục trặc không khoá nút chấm công.
+  async function layIPMay() {
+    try {
+      var ip = (await fetchCoHan('https://api.ipify.org?format=json', {}, 6000)).ip;
+      if (ip) return ip;
+    } catch (e) {}
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 6000);
+    try {
+      var r = await fetch('https://ipv4.icanhazip.com', ctrl ? { signal: ctrl.signal } : {});
+      var ip2 = (await r.text()).trim();
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip2)) throw new Error('IP không hợp lệ');
+      return ip2;
+    } finally { clearTimeout(t); }
   }
   function dangOManChamCong() { return document.getElementById('panel-chamcong').classList.contains('active'); }
   setInterval(function () { if (dangOManChamCong() && !document.hidden) kiemTraMang(); }, 20000);
@@ -1113,28 +1246,75 @@
       row.appendChild(div);
     });
   }
+  // Gửi góp ý: kênh bot trước, lỗi thì gửi qua máy chủ chấm công (kênh nhân sự vẫn chấm công được hằng ngày),
+  // cả hai lỗi thì giữ trên máy và tự gửi lại như lượt chấm công (v4.6). Trước đây lỗi là mất luôn, kèm câu
+  // "kiểm tra mạng" nên nhân sự tưởng lỗi mạng; rà soát 20/11/2026 thấy chưa có góp ý nào được lưu.
+  var GOP_Y_KEY = 'fbo_gopYCho_v1';
+  async function guiGopYQuaKenh(goi) {
+    var loi = [];
+    var kenh = [['bot', CONFIG.WEBAPP_URL], ['chấm công', CC_WEBAPP_URL]];
+    for (var i = 0; i < kenh.length; i++) {
+      try {
+        var out = await fetchCoHan(kenh[i][1], { method: 'POST', body: JSON.stringify(goi) }, 45000);
+        if (out && out.ok) return { ok: true };
+        loi.push(kenh[i][0] + ': ' + ((out && out.error) || 'không rõ'));
+      } catch (e) {
+        loi.push(kenh[i][0] + ': ' + (e && e.name === 'AbortError' ? 'quá giờ chờ' : (e && e.message) || 'lỗi kết nối'));
+      }
+    }
+    return { ok: false, error: loi.join(' · ') };
+  }
+  function docGopYCho() { try { return JSON.parse(localStorage.getItem(GOP_Y_KEY) || '[]'); } catch (e) { return []; } }
+  function luuGopYCho(ds) {
+    try { localStorage.setItem(GOP_Y_KEY, JSON.stringify(ds)); return true; } catch (e) {}
+    try {   // đầy bộ nhớ: bỏ ảnh, giữ chữ + nhật ký
+      localStorage.setItem(GOP_Y_KEY, JSON.stringify(ds.map(function (g) {
+        return g.anh && g.anh.length ? Object.assign({}, g, { anh: [], nguCanh: g.nguCanh + '\n(Ảnh không lưu được trên máy)' }) : g; })));
+      return true;
+    } catch (e2) { return false; }
+  }
+  async function guiGopYCho() {
+    var ds = docGopYCho();
+    if (!ds.length) return;
+    var conLai = [];
+    for (var i = 0; i < ds.length; i++) {
+      if (conLai.length) { conLai.push(ds[i]); continue; }
+      var g = Object.assign({}, ds[i], { nguCanh: ds[i].nguCanh + '\nGửi lại sau (lỗi lần đầu: ' + (ds[i].loiLanDau || '') + ')' });
+      if ((await guiGopYQuaKenh(g)).ok) hienToast('✅ Đã gửi góp ý đang lưu trên máy.', 4000);
+      else conLai.push(ds[i]);
+    }
+    luuGopYCho(conLai.concat(docGopYCho().slice(ds.length)));
+  }
   async function guiGopY(btn) {
     var err = document.getElementById('errGopY');
     err.classList.remove('show');
     var noiDung = document.getElementById('noiDungGopY').value.trim();
     if (noiDung.length < 5) { err.textContent = 'Vui lòng viết nội dung góp ý / mô tả lỗi.'; err.classList.add('show'); return; }
-    var nguCanh = 'Phiên bản ' + APP_VERSION + ' · ' + navigator.userAgent.slice(0, 160) +
-      ' · Mạng: ' + ccMang.trangThai + (ccMang.ip ? ' (' + ccMang.ip + ')' : '') +
+    var ma = taoMa();
+    var nguCanh = 'Mã góp ý ' + ma + ' · Phiên bản ' + APP_VERSION + ' · ' + navigator.userAgent.slice(0, 160) +
+      ' · Mạng: ' + ccMang.trangThai + (ccMang.ip ? ' (' + ccMang.ip + ')' : '') + (ccMang.loi ? ' · ' + ccMang.loi : '') +
       ' · Lượt chờ gửi: ' + docHangDoi().filter(function (x) { return x.buoc === 'cham'; }).length +
+      ' · Dấu vết chờ gửi: ' + docDauVetCho().length +
       '\nNhật ký chấm công trên máy:\n' + docNhatKyMay().slice(-12).join('\n');
+    var goi = { loaiYeuCau: 'gopy', maGopY: ma, nguoiGui: nguoiDaChon || '', loai: loaiGopY, noiDung: noiDung, nguCanh: nguCanh, anh: anhGopYList };
     var oldText = btn.textContent;
     btn.textContent = 'Đang gửi...'; btn.disabled = true;
     try {
-      var out = await fetchCoHan(CONFIG.WEBAPP_URL, { method: 'POST', body: JSON.stringify({
-        loaiYeuCau: 'gopy', nguoiGui: nguoiDaChon || '', loai: loaiGopY, noiDung: noiDung, nguCanh: nguCanh, anh: anhGopYList }) }, 45000);
-      if (!out.ok) throw new Error(out.error || 'Lỗi');
+      var r = await guiGopYQuaKenh(goi);
+      if (!r.ok) {
+        goi.loiLanDau = r.error;
+        var ds = docGopYCho(); ds.push(goi);
+        if (!luuGopYCho(ds)) {
+          err.textContent = 'Chưa gửi được (' + r.error + '). Máy hết bộ nhớ nên không lưu lại được, bạn chụp màn hình này gửi quản lý giúp.';
+          err.classList.add('show');
+          return;
+        }
+      }
       document.getElementById('noiDungGopY').value = '';
       anhGopYList = []; renderAnhGopY();
-      hienToast('✅ Đã gửi góp ý — cảm ơn bạn! Quản lý sẽ xem và phản hồi.', 3500);
-      setTimeout(veTrangChu, 1200);
-    } catch (e2) {
-      err.textContent = 'Chưa gửi được (' + (e2.message === 'Lỗi' ? 'lỗi hệ thống' : 'kiểm tra mạng') + '). Thử lại sau ít phút.';
-      err.classList.add('show');
+      hienToast(r.ok ? '✅ Đã gửi góp ý — cảm ơn bạn! Quản lý sẽ xem và phản hồi.'
+        : '📥 Mạng đang lỗi nên app đã <b>lưu góp ý trên máy</b> và sẽ tự gửi khi có mạng. Bạn không cần gửi lại.', r.ok ? 3500 : 7000);
+      setTimeout(veTrangChu, r.ok ? 1200 : 2500);
     } finally {
       btn.textContent = oldText; btn.disabled = false;
     }
@@ -1145,6 +1325,7 @@
     if (dangXuLyNen) return;
     if (!thuNgay && navigator.onLine === false) return;
     dangXuLyNen = true;
+    var matMang = false;
     try {
       var ds = docHangDoi();
       for (var i = 0; i < ds.length; i++) {
@@ -1158,11 +1339,13 @@
             await guiBienNhan(item);
           } else if (r.loai === 'loi') {
             hienToast('❌ Lượt chấm công ' + hhmm(item.tgMay) + ' của <b>' + item.ten + '</b> không ghi được: ' + r.error, 12000);
-          } else break;   // vẫn mất mạng → đợi lần sau
+          } else { matMang = true; break; }   // vẫn mất mạng → đợi lần sau
         } else if (item.buoc === 'bienNhan') {
           await guiBienNhan(item);
         }
       }
+      if (!matMang) { await guiDauVetCho(); await guiGopYCho(); }
+      await ttGuiVe();   // gói nhỏ: thử cả khi lượt chấm công vừa gửi lỗi (vd máy chủ quá giờ chờ)
     } finally {
       dangXuLyNen = false;
       capNhatThanhCho();
