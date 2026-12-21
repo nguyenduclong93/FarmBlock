@@ -1090,7 +1090,7 @@
       luot: (d.tenLuot || item.loai) + ' — đã ghi nhận<b>' + (d.gio || hhmm(item.tgMay)) + '</b>',
       status: moTaKetQua(d), cls: d.canhBao ? 'warn' : 'ok',
       note: [d.theoGioServer ? 'Giờ trên máy đang chạy nhanh nên hệ thống ghi theo giờ hệ thống ' + d.gio + '. Kiểm tra lại cài đặt giờ của máy.' : '',
-        d.mangLa ? '🟠 Lượt chấm sẽ được rà soát sau.' : ''].filter(Boolean).join(' '),
+        d.mangLa ? '🟠 Đã ghi nhận lượt chấm. Lượt này sẽ được rà soát sau.' : ''].filter(Boolean).join(' '),
       meta: '📨 Đang gửi xác nhận qua Telegram…', tuDong: true });
     var bn = await guiBienNhan(item);
     if (maDangHienThi !== item.ma) return;
