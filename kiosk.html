@@ -1090,7 +1090,7 @@
       luot: (d.tenLuot || item.loai) + ' — đã ghi nhận<b>' + (d.gio || hhmm(item.tgMay)) + '</b>',
       status: moTaKetQua(d), cls: d.canhBao ? 'warn' : 'ok',
       note: [d.theoGioServer ? 'Giờ trên máy đang chạy nhanh nên hệ thống ghi theo giờ hệ thống ' + d.gio + '. Kiểm tra lại cài đặt giờ của máy.' : '',
-        d.mangLa ? '🟠 Lượt này chấm từ mạng chưa đăng ký là Wifi công ty, quản lý sẽ xem lại.' : ''].filter(Boolean).join(' '),
+        d.mangLa ? '🟠 Lượt chấm sẽ được rà soát sau.' : ''].filter(Boolean).join(' '),
       meta: '📨 Đang gửi xác nhận qua Telegram…', tuDong: true });
     var bn = await guiBienNhan(item);
     if (maDangHienThi !== item.ma) return;
@@ -1131,7 +1131,7 @@
     if (!el) return;
     var t = ccMang.trangThai, html, cls = t;
     if (t === 'dang') { html = '⏳ Đang kiểm tra mạng…'; cls = ''; }
-    else if (t === 'ok' && ccMang.mangLa) { html = '🟠 Mạng chưa đăng ký là Wifi công ty — vẫn chấm được, lượt chấm sẽ được quản lý xem lại'; cls = 'mat'; }
+    else if (t === 'ok' && ccMang.mangLa) { html = '🟠 Vẫn chấm được bình thường. Lượt chấm trên mạng này sẽ được rà soát sau'; cls = 'mat'; }
     else if (t === 'ok') html = ccMang.batBuoc ? '✅ Đang dùng Wifi công ty' : '✅ Đã kết nối mạng';
     else if (t === 'sai') html = '⚠️ Không phải Wifi công ty — chuyển sang Wifi công ty rồi <a onclick="kiemTraMang(true)">kiểm tra lại</a>';
     else html = mangChoPhepCham()
